@@ -1,0 +1,270 @@
+{
+  "name": "Scam Checker",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        288,
+        0
+      ],
+      "id": "0ed4cbe0-894f-411f-bd9d-18c189231bc8",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "limit": 5,
+        "simple": false,
+        "filters": {
+          "q": "newer_than:2d"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        544,
+        0
+      ],
+      "id": "e2c3dfc6-1468-48a3-ac34-f4f341d9252d",
+      "name": "Get many messages",
+      "webhookId": "aeea1cdd-7228-42b6-a81a-598eda43a263",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "dUMZ0ZvYsjG9Cst2",
+          "name": "Gmail account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const out = [];\n\nfor (const item of $input.all()) {\n  const j = item.json;\n\n  const subject = j.Subject || j.subject || '';\n  const from = j.From || j.from?.text || '';\n\n  let body = j.text || '';\n  if (!body && j.html) {\n    body = j.html.replace(/<style[\\s\\S]*?<\\/style>/gi, '')\n                 .replace(/<[^>]+>/g, ' ')\n                 .replace(/\\s+/g, ' ');\n  }\n  body = (body || j.snippet || '').replace(/\\s+/g, ' ').slice(0, 3000);\n\n  const headers = j.headers || {};\n  const unsub = headers['list-unsubscribe'] || headers['List-Unsubscribe']\n             || j['List-Unsubscribe'] || '';\n\n  out.push({\n    json: {\n      id: j.id,\n      from,\n      subject,\n      date: j.date || j.internalDate || '',\n      body,\n      unsubscribe: unsub\n    }\n  });\n}\n\nreturn out;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ],
+      "id": "4535a4d9-3ffc-4433-84e8-5bd397083486",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "text": "=From: {{ $json.from }}\nSubject: {{ $json.subject }}\nDate: {{ $json.date }}\nBody: {{ $json.body }}",
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"is_scam\": { \"type\": \"boolean\" },\n    \"risk_score\": { \"type\": \"number\" },\n    \"claims_to_be\": { \"type\": \"string\" },\n    \"reason\": { \"type\": \"string\" }\n  },\n  \"required\": [\"is_scam\", \"risk_score\", \"reason\"]\n}",
+        "options": {
+          "systemPromptTemplate": "You are an email security checker. Decide if the email is a phishing or scam attempt.\nGive risk_score from 0 (safe) to 10 (certainly a scam).\nRaise the score for: a sender address that does not match the company it claims to be (for example paypa1-support.com pretending to be PayPal), urgent or threatening wording, requests for passwords or card details, suspicious links, and unexpected prizes or refunds.\nLower the score for normal receipts, newsletters and messages from the real company domain.\nis_scam is true only if risk_score is 6 or higher.\nclaims_to_be is the company the sender pretends to be.\nreason is one short sentence explaining the score."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.informationExtractor",
+      "typeVersion": 1.2,
+      "position": [
+        960,
+        0
+      ],
+      "id": "d71498e5-8ed7-424c-b32e-fd0010b2dc2d",
+      "name": "Information Extractor",
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1056,
+        208
+      ],
+      "id": "607cf77d-b68a-4c36-bc56-827ec3354722",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "pL2yfAlXSdiT4ZAR",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "c981f8d3-1be8-46e6-aa76-60de3a41f2dc",
+              "leftValue": "={{ $json.output.risk_score }}",
+              "rightValue": 5,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            },
+            {
+              "id": "55bab548-c20b-415e-b7b2-5acd924d1dc3",
+              "leftValue": "={{ $json.output.is_scam }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.4,
+      "position": [
+        1280,
+        0
+      ],
+      "id": "78102d64-b9d0-4b81-b147-53ebecb8ad03",
+      "name": "Filter"
+    },
+    {
+      "parameters": {
+        "sendTo": "md.shoyabalamsaimon@gmail.com",
+        "subject": "=SCAM WARNING: risk {{ $json.output.risk_score }}/10",
+        "emailType": "text",
+        "message": "=InboxGuard AI found a suspicious email.\nPretends to be: {{ $json.output.claims_to_be }}\nReason: {{ $json.output.reason }}\nDo not click any links in this email.",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1504,
+        0
+      ],
+      "id": "84aa2a3a-4d97-45cf-8ba0-53082a0ffe4d",
+      "name": "Send a message",
+      "webhookId": "26189bf9-d215-4fb6-a96f-9ac8ae06b48b",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "bg2F24B6tGdiMTAE",
+          "name": "Gmail account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 7
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        400,
+        0
+      ],
+      "id": "f569b2f0-6b83-4ea1-8bc8-5d06111f9f13",
+      "name": "Schedule Trigger"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        []
+      ]
+    },
+    "Get many messages": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Information Extractor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Information Extractor",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Information Extractor": {
+      "main": [
+        [
+          {
+            "node": "Filter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get many messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "29852956-f8db-4f97-8f84-d1ad99f60115",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "0b00cb7000ff53bc19e41c792df4f249866a2b9ace0376f0350b8137aa963b18"
+  },
+  "nodeGroups": [],
+  "id": "6Si05h9r7D3YiJ9o",
+  "tags": []
+}

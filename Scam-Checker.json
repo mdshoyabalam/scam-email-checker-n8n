@@ -138,7 +138,7 @@
     },
     {
       "parameters": {
-        "sendTo": "md.shoyabalamsaimon@gmail.com",
+        "sendTo": "your-email@example.com",
         "subject": "=SCAM WARNING: risk {{ $json.output.risk_score }}/10",
         "emailType": "text",
         "message": "=InboxGuard AI found a suspicious email.\nPretends to be: {{ $json.output.claims_to_be }}\nReason: {{ $json.output.reason }}\nDo not click any links in this email.",
